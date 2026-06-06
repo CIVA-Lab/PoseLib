@@ -86,6 +86,10 @@ RansacStats ransac_fundamental(const std::vector<Point2D> &x1, const std::vector
                                const RelativePoseOptions &opt, Eigen::Matrix3d *best_model,
                                std::vector<char> *best_inliers);
 
+RansacStats ransac_fundamental_v_umlaut(const std::vector<Point2D> &x1, const std::vector<Point2D> &x2,
+                                        const RelativePoseOptions &opt, Eigen::Matrix3d *best_model,
+                                        std::vector<char> *best_inliers);
+
 RansacStats ransac_rd_fundamental(const std::vector<Point2D> &x1, const std::vector<Point2D> &x2,
                                   std::vector<double> &ks, const double min_k, const double max_k,
                                   const RelativePoseOptions &opt, ProjectiveImagePair *best_model,

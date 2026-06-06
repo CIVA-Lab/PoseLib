@@ -112,6 +112,13 @@ RansacStats estimate_varying_focal_monodepth_relative_pose(const std::vector<Poi
 RansacStats estimate_fundamental(const std::vector<Point2D> &points2D_1, const std::vector<Point2D> &points2D_2,
                                  const RelativePoseOptions &opt, Eigen::Matrix3d *F, std::vector<char> *inliers);
 
+// Estimates a fundamental matrix using the V-Umlaut 5-point minimal solver in
+// LO-RANSAC followed by non-linear refinement. Each 5-point sample is augmented
+// with 2 virtual correspondences (see FundamentalEstimatorVUmlaut).
+RansacStats estimate_fundamental_v_umlaut(const std::vector<Point2D> &points2D_1,
+                                          const std::vector<Point2D> &points2D_2, const RelativePoseOptions &opt,
+                                          Eigen::Matrix3d *F, std::vector<char> *inliers);
+
 // Estimates a fundamental matrix with the radial distortion of two cameras followed by non-linear refinement
 // Uses 10 pt algorithm (Kukelova et al., ICCV 2015) if ks is empty
 // otherwise uses the sampling 7pt algorithm (Tzamos et al., ECCVW 2024)

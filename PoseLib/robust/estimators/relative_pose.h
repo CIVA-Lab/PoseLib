@@ -335,6 +335,39 @@ class FundamentalEstimator {
     std::vector<size_t> sample;
 };
 
+// Estimator for the fundamental matrix using the V-Umlaut 5-point minimal solver.
+// Draws a 5-point sample, augments it with 2 virtual correspondences, and calls
+// v_umlaut() (7 points total). Uses Sampson error for scoring and refinement.
+class FundamentalEstimatorVUmlaut {
+  public:
+    FundamentalEstimatorVUmlaut(const RelativePoseOptions &opt, const std::vector<Point2D> &points2D_1,
+                                const std::vector<Point2D> &points2D_2)
+        : num_data(points2D_1.size()), opt(opt), x1(points2D_1), x2(points2D_2),
+          sampler(num_data, sample_sz, opt.ransac) {
+        x1s.resize(total_sz);
+        x2s.resize(total_sz);
+        sample.resize(sample_sz);
+    }
+
+    void generate_models(std::vector<Eigen::Matrix3d> *models);
+    double score_model(const Eigen::Matrix3d &F, size_t *inlier_count) const;
+    void refine_model(Eigen::Matrix3d *F) const;
+
+    const size_t sample_sz = 5;
+    const size_t total_sz = 7; // 5 sampled + 2 virtual correspondences
+    const size_t num_data;
+
+  private:
+    const RelativePoseOptions &opt;
+    const std::vector<Point2D> &x1;
+    const std::vector<Point2D> &x2;
+
+    RandomSampler sampler;
+    // pre-allocated vectors for sampling
+    std::vector<Eigen::Vector3d> x1s, x2s;
+    std::vector<size_t> sample;
+};
+
 class RDFundamentalEstimator {
   public:
     RDFundamentalEstimator(const RelativePoseOptions &opt, const std::vector<Point2D> &points2D_1,

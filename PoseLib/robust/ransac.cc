@@ -261,6 +261,22 @@ RansacStats ransac_fundamental(const std::vector<Point2D> &x1, const std::vector
     return stats;
 }
 
+RansacStats ransac_fundamental_v_umlaut(const std::vector<Point2D> &x1, const std::vector<Point2D> &x2,
+                                        const RelativePoseOptions &opt, Eigen::Matrix3d *best_model,
+                                        std::vector<char> *best_inliers) {
+
+    if (!opt.ransac.score_initial_model) {
+        best_model->setIdentity();
+    }
+    RansacStats stats;
+
+    FundamentalEstimatorVUmlaut estimator(opt, x1, x2);
+    stats = ransac<FundamentalEstimatorVUmlaut, Eigen::Matrix3d>(estimator, opt.ransac, best_model);
+    get_inliers(*best_model, x1, x2, opt.max_error * opt.max_error, best_inliers);
+
+    return stats;
+}
+
 RansacStats ransac_rd_fundamental(const std::vector<Point2D> &x1, const std::vector<Point2D> &x2,
                                   std::vector<double> &ks, const double min_k, const double max_k,
                                   const RelativePoseOptions &opt, ProjectiveImagePair *best_model,

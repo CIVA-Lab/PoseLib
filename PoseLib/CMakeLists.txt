@@ -32,6 +32,7 @@ set(SOURCES
     solvers/relpose_5pt.cc
     solvers/relpose_monodepth_3pt.cc
     solvers/relpose_7pt.cc
+    solvers/v_umlaut.cc
     solvers/relpose_6pt_focal.cc
     solvers/relpose_k2Fk1_10pt.cc
     solvers/relpose_kFk_9pt.cc
@@ -99,6 +100,7 @@ set(HEADERS_PUBLIC
     solvers/relpose_5pt.h
     solvers/relpose_monodepth_3pt.h
     solvers/relpose_7pt.h
+    solvers/v_umlaut.h
     solvers/relpose_6pt_focal.h
     solvers/relpose_k2Fk1_10pt.h
     solvers/relpose_kFk_9pt.h

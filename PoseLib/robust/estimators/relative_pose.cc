@@ -40,6 +40,7 @@
 #include "PoseLib/solvers/relpose_monodepth_3pt.h"
 #include "PoseLib/solvers/relpose_monodepth_3pt_shared_focal.h"
 #include "PoseLib/solvers/relpose_monodepth_3pt_varying_focal.h"
+#include "PoseLib/solvers/v_umlaut.h"
 
 #include <iostream>
 
@@ -403,6 +404,50 @@ double FundamentalEstimator::score_model(const Eigen::Matrix3d &F, size_t *inlie
 }
 
 void FundamentalEstimator::refine_model(Eigen::Matrix3d *F) const {
+    BundleOptions bundle_opt;
+    bundle_opt.loss_type = BundleOptions::LossType::TRUNCATED;
+    bundle_opt.loss_scale = opt.max_error;
+    bundle_opt.max_iterations = 25;
+
+    refine_fundamental(x1, x2, F, bundle_opt);
+}
+
+void FundamentalEstimatorVUmlaut::generate_models(std::vector<Eigen::Matrix3d> *models) {
+    models->clear();
+    sampler.generate_sample(&sample);
+    for (size_t k = 0; k < sample_sz; ++k) {
+        x1s[k] = x1[sample[k]].homogeneous();
+        x2s[k] = x2[sample[k]].homogeneous();
+    }
+
+    // Synthesize 2 virtual correspondences as midpoints of sampled pairs, giving
+    // the 7 points required by the V-Umlaut solver.
+    x1s[5] = 0.5 * (x1s[0] + x1s[1]);
+    x2s[5] = 0.5 * (x2s[0] + x2s[1]);
+    x1s[6] = 0.5 * (x1s[0] + x1s[2]);
+    x2s[6] = 0.5 * (x2s[0] + x2s[2]);
+
+    // Normalize only after the midpoints are formed.
+    for (size_t k = 0; k < total_sz; ++k) {
+        x1s[k].normalize();
+        x2s[k].normalize();
+    }
+
+    v_umlaut(x1s, x2s, models);
+
+    if (opt.real_focal_check) {
+        for (int i = static_cast<int>(models->size()) - 1; i >= 0; i--) {
+            if (!calculate_RFC((*models)[i]))
+                models->erase(models->begin() + i);
+        }
+    }
+}
+
+double FundamentalEstimatorVUmlaut::score_model(const Eigen::Matrix3d &F, size_t *inlier_count) const {
+    return compute_sampson_msac_score(F, x1, x2, opt.max_error * opt.max_error, inlier_count);
+}
+
+void FundamentalEstimatorVUmlaut::refine_model(Eigen::Matrix3d *F) const {
     BundleOptions bundle_opt;
     bundle_opt.loss_type = BundleOptions::LossType::TRUNCATED;
     bundle_opt.loss_scale = opt.max_error;
