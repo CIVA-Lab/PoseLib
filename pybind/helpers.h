@@ -117,6 +117,18 @@ inline void update_relative_pose_options(const py::dict &input, RelativePoseOpti
     update(input, "max_error", opt.max_error);
     update(input, "tangent_sampson", opt.tangent_sampson);
     update(input, "real_focal_check", opt.real_focal_check);
+    if (input.contains("v_umlaut_enm")) {
+        std::string enm = input["v_umlaut_enm"].cast<std::string>();
+        for (char &c : enm)
+            c = std::toupper(c);
+        if (enm == "NONE") {
+            opt.v_umlaut_enm = RelativePoseOptions::VUmlautENM::NONE;
+        } else if (enm == "NISTER") {
+            opt.v_umlaut_enm = RelativePoseOptions::VUmlautENM::NISTER;
+        } else if (enm == "FAST_PRIOR") {
+            opt.v_umlaut_enm = RelativePoseOptions::VUmlautENM::FAST_PRIOR;
+        }
+    }
 }
 
 inline void update_hybrid_pose_options(const py::dict &input, HybridPoseOptions &opt) {

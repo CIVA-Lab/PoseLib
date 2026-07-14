@@ -69,6 +69,14 @@ RansacStats estimate_relative_pose(const std::vector<Point2D> &points2D_1, const
                                    const Camera &camera1, const Camera &camera2, const RelativePoseOptions &opt,
                                    CameraPose *relative_pose, std::vector<char> *inliers);
 
+// Estimates relative pose using the V-Umlaut 5-point minimal solver in LO-RANSAC
+// followed by non-linear refinement. Each 5-point sample is augmented with 2 virtual
+// correspondences (see RelativePoseEstimatorVUmlaut).
+RansacStats estimate_relative_pose_v_umlaut(const std::vector<Point2D> &points2D_1,
+                                            const std::vector<Point2D> &points2D_2, const Camera &camera1,
+                                            const Camera &camera2, const RelativePoseOptions &opt,
+                                            CameraPose *relative_pose, std::vector<char> *inliers);
+
 // Estimates relative geometry from using points and estimated depth using LO-RANSAC followed by non-linear refinement
 // Threshold for Sampson error is set by RansacOptions.max_epipolar_error
 // MonoDepth relative pose estimation with known calibration

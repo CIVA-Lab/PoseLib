@@ -42,7 +42,9 @@
 #include "PoseLib/solvers/relpose_monodepth_3pt_varying_focal.h"
 #include "PoseLib/solvers/v_umlaut.h"
 
+#include <cmath>
 #include <iostream>
+#include <limits>
 
 namespace poselib {
 
@@ -61,6 +63,145 @@ double RelativePoseEstimator::score_model(const CameraPose &pose, size_t *inlier
 }
 
 void RelativePoseEstimator::refine_model(CameraPose *pose) const {
+    BundleOptions bundle_opt;
+    bundle_opt.loss_type = BundleOptions::LossType::TRUNCATED;
+    bundle_opt.loss_scale = opt.max_error;
+    bundle_opt.max_iterations = 25;
+
+    // Find approximate inliers and bundle over these with a truncated loss
+    std::vector<char> inliers;
+    int num_inl = get_inliers(*pose, x1, x2, 5 * (opt.max_error * opt.max_error), &inliers);
+    std::vector<Eigen::Vector2d> x1_inlier, x2_inlier;
+    x1_inlier.reserve(num_inl);
+    x2_inlier.reserve(num_inl);
+
+    if (num_inl <= 5) {
+        return;
+    }
+
+    for (size_t pt_k = 0; pt_k < x1.size(); ++pt_k) {
+        if (inliers[pt_k]) {
+            x1_inlier.push_back(x1[pt_k]);
+            x2_inlier.push_back(x2[pt_k]);
+        }
+    }
+    refine_relpose(x1_inlier, x2_inlier, pose, bundle_opt);
+}
+
+// Rotation + translation distance between two relative poses, used by the FAST_PRIOR
+// refit to pick the Nister candidate closest to the V-Umlaut prior pose.
+static double pose_distance(const CameraPose &a, const CameraPose &b) {
+    double q_dot = std::abs(a.q.dot(b.q));
+    if (q_dot > 1.0)
+        q_dot = 1.0;
+    return 2.0 * std::acos(q_dot) + (a.t - b.t).norm();
+}
+
+void RelativePoseEstimatorVUmlaut::generate_models(std::vector<CameraPose> *models) {
+    models->clear();
+    sampler.generate_sample(&sample);
+    for (size_t k = 0; k < sample_sz; ++k) {
+        x1s[k] = x1[sample[k]].homogeneous();
+        x2s[k] = x2[sample[k]].homogeneous();
+    }
+
+    // Synthesize 2 virtual correspondences as midpoints of sampled pairs, giving the
+    // 7 points required by the V-Umlaut solver. The points are already calibrated, so
+    // the midpoints are formed in the normalized image plane.
+    x1s[5] = 0.5 * (x1s[0] + x1s[1]);
+    x2s[5] = 0.5 * (x2s[0] + x2s[1]);
+    x1s[6] = 0.5 * (x1s[0] + x1s[2]);
+    x2s[6] = 0.5 * (x2s[0] + x2s[2]);
+
+    // Convert to unit bearings only after the midpoints are formed.
+    for (size_t k = 0; k < total_sz; ++k) {
+        x1s[k].normalize();
+        x2s[k].normalize();
+    }
+
+    // On calibrated input the V-Umlaut output is the essential matrix.
+    std::vector<Eigen::Matrix3d> essential_matrices;
+    v_umlaut(x1s, x2s, &essential_matrices);
+
+    if (opt.v_umlaut_enm == RelativePoseOptions::VUmlautENM::NONE || essential_matrices.empty()) {
+        for (const Eigen::Matrix3d &E : essential_matrices)
+            motion_from_essential(E, x1s, x2s, models);
+        return;
+    }
+
+    // Early Non-Minimal refit using the V-Umlaut minimal estimate.
+    refit_enm(essential_matrices[0], models);
+}
+
+void RelativePoseEstimatorVUmlaut::refit_enm(const Eigen::Matrix3d &E_prior,
+                                             std::vector<CameraPose> *models) const {
+    const double sq_thr = opt.max_error * opt.max_error;
+
+    // Get an inlier set with the V-Umlaut minimal estimate.
+    std::vector<char> inliers;
+    int num_inl = get_inliers(E_prior, x1, x2, sq_thr, &inliers);
+    if (num_inl <= 5) {
+        motion_from_essential(E_prior, x1s, x2s, models); // too few inliers to refit
+        return;
+    }
+
+    std::vector<Eigen::Vector3d> x1_inl, x2_inl;
+    x1_inl.reserve(num_inl);
+    x2_inl.reserve(num_inl);
+    for (size_t k = 0; k < num_data; ++k) {
+        if (inliers[k]) {
+            x1_inl.push_back(x1[k].homogeneous().normalized());
+            x2_inl.push_back(x2[k].homogeneous().normalized());
+        }
+    }
+
+    if (opt.v_umlaut_enm == RelativePoseOptions::VUmlautENM::NISTER) {
+        // Non-minimal Nister refit.
+        relpose_5pt(x1_inl, x2_inl, models);
+        return;
+    }
+
+    // FAST_PRIOR: keep only the Nister candidate closest to the V-Umlaut prior pose.
+    // Disambiguate the prior's pose by its Sampson score, then pick the Nister candidate
+    // nearest to it so RANSAC only has to score a single model.
+    std::vector<CameraPose> prior_poses;
+    motion_from_essential(E_prior, x1_inl, x2_inl, &prior_poses);
+    if (prior_poses.empty()) {
+        return; // no cheirality-consistent prior pose, return no models this iteration
+    }
+    size_t best_prior = 0, inlier_count;
+    double best_score = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < prior_poses.size(); ++i) {
+        double score = compute_sampson_msac_score(prior_poses[i], x1, x2, sq_thr, &inlier_count);
+        if (score < best_score) {
+            best_score = score;
+            best_prior = i;
+        }
+    }
+
+    std::vector<CameraPose> candidates;
+    relpose_5pt(x1_inl, x2_inl, &candidates);
+    if (candidates.empty()) {
+        models->push_back(prior_poses[best_prior]);
+        return;
+    }
+    size_t best = 0;
+    double best_dist = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        double dist = pose_distance(candidates[i], prior_poses[best_prior]);
+        if (dist < best_dist) {
+            best_dist = dist;
+            best = i;
+        }
+    }
+    models->push_back(candidates[best]);
+}
+
+double RelativePoseEstimatorVUmlaut::score_model(const CameraPose &pose, size_t *inlier_count) const {
+    return compute_sampson_msac_score(pose, x1, x2, opt.max_error * opt.max_error, inlier_count);
+}
+
+void RelativePoseEstimatorVUmlaut::refine_model(CameraPose *pose) const {
     BundleOptions bundle_opt;
     bundle_opt.loss_type = BundleOptions::LossType::TRUNCATED;
     bundle_opt.loss_scale = opt.max_error;

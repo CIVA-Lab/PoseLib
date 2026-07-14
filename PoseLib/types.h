@@ -142,6 +142,15 @@ struct RelativePoseOptions {
     // Whether we should use real focal length checking: https://arxiv.org/abs/2311.16304
     // Assumes that principal points of both cameras are at origin.
     bool real_focal_check = false;
+
+    // Early Non-Minimal (ENM) refit mode for estimate_relative_pose_v_umlaut. The V-Umlaut
+    // minimal estimate computes an inlier set, over which the essential matrix is re-estimated
+    // non-minimally with Nister's 5-point solver.
+    //   NONE       - use the V-Umlaut minimal estimate directly.
+    //   NISTER     - refit on the inliers and let RANSAC score all Nister candidates.
+    //   FAST_PRIOR - keep only the Nister candidate closest to the V-Umlaut prior pose.
+    enum class VUmlautENM { NONE, NISTER, FAST_PRIOR };
+    VUmlautENM v_umlaut_enm = VUmlautENM::NONE;
 };
 
 struct HybridPoseOptions {

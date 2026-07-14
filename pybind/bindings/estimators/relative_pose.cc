@@ -51,6 +51,44 @@ estimate_relative_pose_wrapper(const std::vector<Eigen::Vector2d> &points2D_1,
                                           initial_pose);
 }
 
+std::pair<CameraPose, py::dict>
+estimate_relative_pose_v_umlaut_wrapper(const std::vector<Eigen::Vector2d> &points2D_1,
+                                        const std::vector<Eigen::Vector2d> &points2D_2, const Camera &camera1,
+                                        const Camera &camera2, const py::dict &opt_dict,
+                                        const std::optional<CameraPose> &initial_pose) {
+
+    RelativePoseOptions opt;
+    update_relative_pose_options(opt_dict, opt);
+
+    CameraPose pose;
+    if (initial_pose.has_value()) {
+        pose = initial_pose.value();
+        opt.ransac.score_initial_model = true;
+    }
+    std::vector<char> inlier_mask;
+
+    py::gil_scoped_release release;
+    RansacStats stats =
+        estimate_relative_pose_v_umlaut(points2D_1, points2D_2, camera1, camera2, opt, &pose, &inlier_mask);
+    py::gil_scoped_acquire acquire;
+
+    py::dict output_dict;
+    write_to_dict(stats, output_dict);
+    output_dict["inliers"] = convert_inlier_vector(inlier_mask);
+    return std::make_pair(pose, output_dict);
+}
+
+std::pair<CameraPose, py::dict>
+estimate_relative_pose_v_umlaut_wrapper(const std::vector<Eigen::Vector2d> &points2D_1,
+                                        const std::vector<Eigen::Vector2d> &points2D_2, const py::dict &camera1_dict,
+                                        const py::dict &camera2_dict, const py::dict &opt_dict,
+                                        const std::optional<CameraPose> &initial_pose) {
+    Camera camera1 = camera_from_dict(camera1_dict);
+    Camera camera2 = camera_from_dict(camera2_dict);
+
+    return estimate_relative_pose_v_umlaut_wrapper(points2D_1, points2D_2, camera1, camera2, opt_dict, initial_pose);
+}
+
 std::pair<MonoDepthTwoViewGeometry, py::dict> estimate_monodepth_relative_pose_wrapper(
     const std::vector<Eigen::Vector2d> &points2D_1, const std::vector<Eigen::Vector2d> &points2D_2,
     const std::vector<double> &depth_1, const std::vector<double> &depth_2, const Camera &camera1,
@@ -242,6 +280,30 @@ std::pair<Eigen::Matrix3d, py::dict> estimate_fundamental_wrapper(const std::vec
     return std::make_pair(F, output_dict);
 }
 
+std::pair<Eigen::Matrix3d, py::dict>
+estimate_fundamental_v_umlaut_wrapper(const std::vector<Eigen::Vector2d> &points2D_1,
+                                      const std::vector<Eigen::Vector2d> &points2D_2, const py::dict &opt_dict,
+                                      const std::optional<Eigen::Matrix3d> &initial_F) {
+    RelativePoseOptions opt;
+    update_relative_pose_options(opt_dict, opt);
+
+    Eigen::Matrix3d F;
+    if (initial_F.has_value()) {
+        F = initial_F.value();
+        opt.ransac.score_initial_model = true;
+    }
+    std::vector<char> inlier_mask;
+
+    py::gil_scoped_release release;
+    RansacStats stats = estimate_fundamental_v_umlaut(points2D_1, points2D_2, opt, &F, &inlier_mask);
+    py::gil_scoped_acquire acquire;
+
+    py::dict output_dict;
+    write_to_dict(stats, output_dict);
+    output_dict["inliers"] = convert_inlier_vector(inlier_mask);
+    return std::make_pair(F, output_dict);
+}
+
 std::pair<Eigen::Matrix3d, py::dict> refine_fundamental_wrapper(const std::vector<Eigen::Vector2d> &points2D_1,
                                                                 const std::vector<Eigen::Vector2d> &points2D_2,
                                                                 const Eigen::Matrix3d &initial_F,
@@ -419,6 +481,25 @@ void register_relative_pose(py::module &m) {
         py::arg("opt") = py::dict(), py::arg("initial_pose") = py::none(),
         "Relative pose estimation with non-linear refinement.");
 
+    m.def("estimate_relative_pose_v_umlaut",
+          py::overload_cast<const std::vector<Eigen::Vector2d> &, const std::vector<Eigen::Vector2d> &, const Camera &,
+                            const Camera &, const py::dict &, const std::optional<CameraPose> &>(
+              &estimate_relative_pose_v_umlaut_wrapper),
+          py::arg("points2D_1"), py::arg("points2D_2"), py::arg("camera1"), py::arg("camera2"),
+          py::arg("opt") = py::dict(), py::arg("initial_pose") = py::none(),
+          "Relative pose estimation with the V-Umlaut 5-point minimal solver and non-linear refinement. Set "
+          "opt['v_umlaut_enm'] to 'NISTER' or 'FAST_PRIOR' to enable the Early Non-Minimal refit.");
+
+    m.def(
+        "estimate_relative_pose_v_umlaut",
+        py::overload_cast<const std::vector<Eigen::Vector2d> &, const std::vector<Eigen::Vector2d> &, const py::dict &,
+                          const py::dict &, const py::dict &, const std::optional<CameraPose> &>(
+            &estimate_relative_pose_v_umlaut_wrapper),
+        py::arg("points2D_1"), py::arg("points2D_2"), py::arg("camera1_dict"), py::arg("camera2_dict"),
+        py::arg("opt") = py::dict(), py::arg("initial_pose") = py::none(),
+        "Relative pose estimation with the V-Umlaut 5-point minimal solver and non-linear refinement. Set "
+        "opt['v_umlaut_enm'] to 'NISTER' or 'FAST_PRIOR' to enable the Early Non-Minimal refit.");
+
     m.def("estimate_monodepth_relative_pose",
           py::overload_cast<const std::vector<Eigen::Vector2d> &, const std::vector<Eigen::Vector2d> &,
                             const std::vector<double> &, const std::vector<double> &, const Camera &, const Camera &,
@@ -461,6 +542,10 @@ void register_relative_pose(py::module &m) {
           py::arg("opt") = py::dict(), py::arg("initial_F") = py::none(),
           "Fundamental matrix estimation with non-linear refinement. Note: if you have known intrinsics you should use "
           "estimate_relative_pose instead!");
+
+    m.def("estimate_fundamental_v_umlaut", &estimate_fundamental_v_umlaut_wrapper, py::arg("points2D_1"),
+          py::arg("points2D_2"), py::arg("opt") = py::dict(), py::arg("initial_F") = py::none(),
+          "Fundamental matrix estimation with the V-Umlaut 5-point minimal solver and non-linear refinement.");
 
     m.def("estimate_generalized_relative_pose",
           py::overload_cast<const std::vector<PairwiseMatches> &, const std::vector<CameraPose> &,

@@ -35,8 +35,10 @@
 
 namespace poselib {
 
-// Computes the essential matrix from five point correspondences.
+// Computes the essential matrix from five (or more) point correspondences.
 //    Nister, An Efficient Solution to the Five-Point Relative Pose Problem, PAMI 2004
+// The first overload accepts N >= 5 points: N == 5 is the classic minimal solver, while
+// N > 5 is used by the V-Umlaut Early Non-Minimal (ENM) refit over an inlier set.
 int relpose_5pt(const std::vector<Eigen::Vector3d> &x1, const std::vector<Eigen::Vector3d> &x2,
                 std::vector<Eigen::Matrix3d> *essential_matrices);
 int relpose_5pt(const std::vector<Eigen::Vector3d> &x1, const std::vector<Eigen::Vector3d> &x2,
