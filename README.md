@@ -1,3 +1,15 @@
+## V-Umlaut fork (CVPR 2026)
+
+This branch adds the V-Umlaut solver from [Linear Fundamental Matrix Estimation from 7 or 5 Points](https://openaccess.thecvf.com/content/CVPR2026/html/Kucukpinar_Linear_Fundamental_Matrix_Estimation_from_7_or_5_Points_CVPR_2026_paper.html) (CVPR 2026; code: [CIVA-Lab/v-umlaut](https://github.com/CIVA-Lab/v-umlaut)).
+
+- Minimal solver: `v_umlaut()` in `PoseLib/solvers/v_umlaut.h`.
+- LO-RANSAC (`PoseLib/robust.h`): `estimate_fundamental_v_umlaut(...)` for uncalibrated input and `estimate_relative_pose_v_umlaut(...)` for calibrated input.
+- Early non-minimal refitting for relative pose: `RelativePoseOptions::v_umlaut_enm` (`NONE`, `NISTER`, `FAST_PRIOR`).
+- Python bindings for both estimators (`poselib.estimate_fundamental_v_umlaut`, `poselib.estimate_relative_pose_v_umlaut`, with `opt['v_umlaut_enm']`). Install with `pip install .` from this branch; the `poselib` package on PyPI does not include V-Umlaut.
+
+If you use V-Umlaut, you may cite our paper (BibTeX in [CIVA-Lab/v-umlaut](https://github.com/CIVA-Lab/v-umlaut)).
+The rest of this README is the original PoseLib documentation.
+
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/PoseLib/PoseLib)
 [![Conan Center](https://img.shields.io/conan/v/poselib)](https://conan.io/center/recipes/poselib)
 ![PyPI](https://img.shields.io/pypi/v/poselib)
